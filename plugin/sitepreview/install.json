@@ -1,0 +1,10 @@
+[{
+    "type": "link",
+    "group_id": "domains",
+    "name": "Site Preview",
+    "order": "99",
+    "uri": "sitepreview/sitepreview.live.php",
+    "featuremanager": true,
+    "icon": "sitepreview.svg",
+    "id": "sitepreview"
+  }]
