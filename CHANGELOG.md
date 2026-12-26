@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.0 (26 December 2026)
+
+- Improve the page layout
+- Use the full width of cPanel
+
 ## 2.0.1 (26 December 2026)
 
 - New look for the page, with your domains in a clear list and one button each.

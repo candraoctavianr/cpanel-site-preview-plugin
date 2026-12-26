@@ -81,6 +81,7 @@ install -d -m 0755 "$CP/bin/admin/Seakses"
 install -m 0644 src/admin/SitePreview.conf "$CP/bin/admin/Seakses/SitePreview.conf"
 install -m 0700 src/admin/SitePreview "$CP/bin/admin/Seakses/SitePreview"
 install -D -m 0644 src/jupiter/sitepreview.live.php "$CP/base/frontend/jupiter/sitepreview/sitepreview.live.php"
+install -m 0644 src/jupiter/instrument-sans.woff2 "$CP/base/frontend/jupiter/sitepreview/instrument-sans.woff2"
 
 tar -czf "$work/plugin.tar.gz" -C src/plugin install.json sitepreview.svg
 "$CP/scripts/install_plugin" --theme jupiter "$work/plugin.tar.gz" > "$work/log" 2>&1 || { cat "$work/log" >&2; stop "cPanel did not accept the plugin"; }
