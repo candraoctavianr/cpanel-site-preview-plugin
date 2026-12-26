@@ -92,9 +92,18 @@ sub CREATE {
     return { ok => 0, confirm => 1, error => 'This site contains words that phishing pages use too. Create the preview only when you know the site.' } if $data->{abuseWarning};
     return _no('Many previews were made on this server just now. Try again in a few minutes.') if $status == 429;
     if ( !$data->{success} || ( $data->{previewUrl} // '' ) !~ m{^https://} ) {
-        return _no( $status >= 400 && $status < 500 && $data->{error} ? substr( $data->{error}, 0, 300 ) : 'seakses.com did not answer. Try again in a moment.' );
+        return _explain( $status >= 400 && $status < 500 ? $data->{error} // '' : '', $domain );
     }
     return { ok => 1, url => $data->{previewUrl}, expires => $data->{expiresAt} // '', locked => $data->{locked} ? 1 : 0 };
+}
+
+# The reasons of the preview service, in words for a website owner. `final` means that trying again does not help.
+sub _explain {
+    my ( $why, $domain ) = @_;
+    return { ok => 0, final => 1, error => "$domain sends its visitors to $1, so it has no website of its own to show." } if $why =~ /redirects to external host ([a-z0-9.-]+?)\.?$/i;
+    return { ok => 0, final => 1, error => "$domain already got 3 links in the last 24 hours. Use one of those, or try again tomorrow." } if $why eq 'LIMIT_EXCEEDED';
+    return _no("The website of $domain did not answer. Check that it is set up on this server and works on port 80 or 443.") if $why =~ /No response|Nothing answers|check failed/;
+    return _no( $why ? substr( $why, 0, 300 ) : 'seakses.com did not answer. Try again in a moment.' );
 }
 
 sub _no { return { ok => 0, error => $_[0] } }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.1 (26 December 2026)
+
+- New look for the page, with your domains in a clear list and one button each.
+- Links you already made stay at hand, so you do not have to make them twice.
+- Plain reasons when a preview is not possible, for example when a domain sends its visitors to another website.
+
 ## 2.0.0 (26 December 2026)
 
 - Previews are made by the public API of seakses.com.
