@@ -1,0 +1,122 @@
+#!/usr/local/cpanel/3rdparty/bin/perl
+
+# Runs as root when a cPanel user asks for a preview. It is the only part that reads the API key,
+# so the key never reaches the user, and it decides itself which server address belongs to the domain.
+
+package bin::admin::Seakses::SitePreview;
+
+use strict;
+use warnings;
+
+use parent ('Cpanel::AdminBin::Script::Call');
+
+use Cpanel::DomainIp     ();
+use Cpanel::HTTP::Client ();
+use Cpanel::JSON         ();
+use Cpanel::NAT          ();
+
+use constant _actions => ( 'CREATE', 'INFO' );
+
+use constant {
+    API     => 'https://seakses.com/api/site-preview',
+    CONFIG  => '/etc/site-preview-plugin.conf',
+    VERSION => '/usr/local/site-preview-plugin/VERSION',
+    FEATURE => 'sitepreview',
+};
+
+my %LIFETIME = map { $_ => 1 } qw(24h 7d 30d never);
+
+__PACKAGE__->run( alarm => 70 ) if !caller;
+
+sub _config {
+    my %c = ( mode => 'free', api_key => '', preview_domain => '' );
+    if ( open my $fh, '<', CONFIG ) {
+        while ( my $line = <$fh> ) {
+            $c{$1} = $2 if $line =~ /^([a-z_]+)=(\S*)\s*$/;
+        }
+        close $fh;
+    }
+    $c{mode} = 'free' if $c{api_key} !~ /^[A-Za-z0-9_]{20,100}$/;
+    return \%c;
+}
+
+sub _version {
+    open my $fh, '<', VERSION or return '0';
+    my $v = <$fh> // '';
+    close $fh;
+    return $v =~ /^([0-9.]+)/ ? $1 : '0';
+}
+
+sub INFO {
+    my ($self) = @_;
+    $self->user_has_feature_or_die(FEATURE);
+    return { mode => _config()->{mode} };
+}
+
+sub CREATE {
+    my ( $self, $in ) = @_;
+    $self->user_has_feature_or_die(FEATURE);
+    $in = {} if ref $in ne 'HASH';
+
+    my $domain = lc( $in->{domain} // '' );
+    return _no('That is not a domain name.') if length $domain > 253 || $domain !~ /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/;
+    return _no('That domain is not on your account.') if !$self->caller_owns_domain($domain);
+
+    my $ip = Cpanel::DomainIp::getdomainip($domain);
+    $ip = Cpanel::NAT::get_public_ip($ip) if $ip;
+    return _no('The server address of this domain was not found.') if !$ip;
+
+    my $config = _config();
+    my $pro    = $config->{mode} eq 'pro';
+    my %body   = ( domain => $domain, ip => $ip );
+    $body{force} = Cpanel::JSON::true() if $in->{force};
+
+    my $password = $in->{password} // '';
+    if ($pro) {
+        my $lifetime = $in->{lifetime} // '24h';
+        return _no('Choose how long the preview works.') if !$LIFETIME{$lifetime};
+        return _no('The password can have up to 200 characters.') if length $password > 200;
+        $body{expiresMode}   = $lifetime if $lifetime ne '24h';
+        $body{password}      = $password if length $password;
+        $body{previewDomain} = $config->{preview_domain} if $config->{preview_domain} =~ /^[a-z0-9.-]+$/;
+    }
+
+    my ( $status, $data ) = _post( \%body, $pro ? $config->{api_key} : '' );
+
+    # The key lost its plan. Without a password the visitor still gets the plain preview.
+    if ( $pro && $status == 403 ) {
+        return _no('Passwords are not available right now. Leave it empty or ask your hosting provider.') if length $password;
+        ( $status, $data ) = _post( { domain => $domain, ip => $ip, ( $body{force} ? ( force => $body{force} ) : () ) }, '' );
+    }
+
+    return { ok => 0, confirm => 1, error => 'This site contains words that phishing pages use too. Create the preview only when you know the site.' } if $data->{abuseWarning};
+    return _no('Many previews were made on this server just now. Try again in a few minutes.') if $status == 429;
+    if ( !$data->{success} || ( $data->{previewUrl} // '' ) !~ m{^https://} ) {
+        return _no( $status >= 400 && $status < 500 && $data->{error} ? substr( $data->{error}, 0, 300 ) : 'seakses.com did not answer. Try again in a moment.' );
+    }
+    return { ok => 1, url => $data->{previewUrl}, expires => $data->{expiresAt} // '', locked => $data->{locked} ? 1 : 0 };
+}
+
+sub _no { return { ok => 0, error => $_[0] } }
+
+sub _post {
+    my ( $body, $key ) = @_;
+    my ( $status, $data ) = ( 0, {} );
+    local $@;
+    local $SIG{__DIE__} = 'DEFAULT';
+    eval {
+        my $http = Cpanel::HTTP::Client->new( timeout => 25, agent => 'cpanel-site-preview-plugin/' . _version() );
+        my $res  = $http->request(
+            'POST', API,
+            {
+                headers => { 'Content-Type' => 'application/json', ( $key ? ( Authorization => "Bearer $key" ) : () ) },
+                content => Cpanel::JSON::Dump($body),
+            }
+        );
+        $status = $res->status();
+        $data   = Cpanel::JSON::Load( $res->content() );
+    };
+    return ( $status, ref $data eq 'HASH' ? $data : {} );
+}
+
+1;

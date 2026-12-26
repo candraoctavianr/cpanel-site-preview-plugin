@@ -1,0 +1,36 @@
+name: Release
+
+# Push a tag such as v2.1.0. A tag with more behind it, such as v2.1.0-beta1, becomes a pre-release and is not installed by itself.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Package
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          [ "$(head -1 VERSION)" = "$version" ] || { echo "::error::VERSION and the tag differ"; exit 1; }
+          shellcheck -S warning install.sh src/site-preview-plugin
+          php -l src/jupiter/sitepreview.live.php
+          name="${GITHUB_REPOSITORY#*/}"
+          mkdir dist
+          git archive --format=tar.gz --prefix="$name/" -o "dist/$name-$version.tar.gz" HEAD
+          cp "dist/$name-$version.tar.gz" "dist/$name.tar.gz"
+          cd dist && for f in *.tar.gz; do sha256sum "$f" > "$f.sha256"; done
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="## $version" 'index($0, v) == 1 {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          flag=""; case "$version" in *-*) flag="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --title "Version $version" --notes-file notes.md $flag

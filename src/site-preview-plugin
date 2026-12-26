@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# Settings and updates of Site Preview for cPanel. For root on the server only.
+set -euo pipefail
+
+REPO=candraoctavianr/cpanel-site-preview-plugin
+NAME=cpanel-site-preview-plugin
+API=https://seakses.com/api/site-preview
+HOME_DIR=/usr/local/site-preview-plugin
+CONFIG=/etc/site-preview-plugin.conf
+CP=/usr/local/cpanel
+
+stop() { echo "Error: $*" >&2; exit 1; }
+help() {
+    cat <<'H'
+site-preview-plugin status               version, mode and updates
+site-preview-plugin mode                 choose Free or Pro
+site-preview-plugin mode free            switch to Free and forget the key
+site-preview-plugin mode pro             switch to Pro, asks for the API key
+site-preview-plugin mode pro --key-file FILE
+site-preview-plugin domain NAME          show previews on your own domain (Team / Agency)
+site-preview-plugin domain default       back to the shared domain
+site-preview-plugin update               install the newest stable release
+site-preview-plugin update --check       only look
+site-preview-plugin auto-update on|off
+site-preview-plugin uninstall
+H
+}
+get() { sed -n "s/^$1=//p" "$CONFIG" 2>/dev/null | head -1; }
+put() { # name value ...
+    local new
+    new="$(umask 077; mktemp "$CONFIG.XXXXXX")"
+    cat "$CONFIG" > "$new"
+    while [ $# -gt 0 ]; do
+        grep -v "^$1=" "$new" > "$new.2" || true
+        printf '%s=%s\n' "$1" "$2" >> "$new.2"
+        cat "$new.2" > "$new"
+        rm -f "$new.2"
+        shift 2
+    done
+    chmod 0600 "$new"
+    mv -f "$new" "$CONFIG"
+}
+version() { head -1 "$HOME_DIR/VERSION" 2>/dev/null || echo 0; }
+
+# 0 the key works, 1 it does not, 2 no answer. The key goes in through a file handle, so it is not in the process list.
+try_key() {
+    local answer
+    answer="$(printf 'header = "Authorization: Bearer %s"\n' "$1" | curl -sS -m 20 -K - "$API?section=previews&limit=1" 2>/dev/null)" || return 2
+    case "$answer" in *'"authenticated":false'*) return 1 ;; *'"success":true'*) return 0 ;; *) return 2 ;; esac
+}
+use_key() {
+    local key="$1" r=0
+    [[ "$key" =~ ^[A-Za-z0-9_]{20,100}$ ]] || { echo "That does not look like an API key."; return 1; }
+    try_key "$key" || r=$?
+    [ "$r" != 1 ] || { echo "seakses.com does not accept this key."; return 1; }
+    put mode pro api_key "$key"
+    [ "$r" = 0 ] && echo "Pro mode is on." || echo "Pro mode is on. The key could not be checked, because seakses.com did not answer."
+}
+to_free() { put mode free api_key '' preview_domain ''; echo "Free mode is on. Previews work for 24 hours."; }
+ask_key() {
+    local key
+    echo "Make a key on https://seakses.com/account (Pro or Team / Agency). It is not shown while you paste it."
+    for _ in 1 2 3; do
+        read -rsp "API key, or Enter for Free: " key < /dev/tty || key=
+        echo
+        [ -n "$key" ] || { to_free; return; }
+        ! use_key "$key" || return 0
+    done
+    to_free
+}
+ask_mode() {
+    local answer
+    if ! { : < /dev/tty; } 2>/dev/null; then to_free; return; fi
+    echo
+    echo "How should Site Preview run?"
+    echo "  1  Free  Links work for 24 hours. No account needed."
+    echo "  2  Pro   7 days, 30 days or no end date, and passwords. Needs a seakses.com API key."
+    read -rp "Choose 1 or 2 [1]: " answer < /dev/tty || answer=1
+    case "$answer" in 2|[Pp]*) ask_key ;; *) to_free ;; esac
+}
+mode() {
+    case "${1:-}" in
+        '') ask_mode ;;
+        free) to_free ;;
+        pro)
+            if [ "${2:-}" = --key-file ]; then
+                [ -r "${3:-}" ] || stop "cannot read the key file"
+                use_key "$(head -1 "$3" | tr -d '[:space:]')" || exit 1
+            else ask_key; fi ;;
+        *) stop "the mode is free or pro" ;;
+    esac
+}
+
+newest() { # the newest release that is not marked as a pre-release
+    local url
+    url="$(curl -fsS -m 20 -o /dev/null -w '%{redirect_url}' "https://github.com/$REPO/releases/latest")" || return 1
+    [[ "$url" =~ /releases/tag/v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || return 1
+    echo "${BASH_REMATCH[1]}"
+}
+healthy() { [ -f "$CP/base/frontend/jupiter/sitepreview/sitepreview.live.php" ] && [ -f "$CP/Cpanel/API/SeaksesSitePreview.pm" ] && [ -x "$CP/bin/admin/Seakses/SitePreview" ] && [ -f "$CP/base/frontend/jupiter/dynamicui/dynamicui_sitepreview.conf" ]; }
+update() {
+    local have want file cron=
+    [ "${1:-}" != --cron ] || cron=1
+    exec 9> /run/site-preview-plugin.lock
+    flock -n 9 || stop "an update is already running"
+    [ -z "$cron" ] || date '+%F %T'
+    # A cPanel update can take files away. The copy kept on this server puts them back.
+    if ! healthy; then echo "Some files were missing and are put back."; bash "$HOME_DIR/install.sh" --update; fi
+    if [ -n "$cron" ] && [ "$(get auto_update)" = off ]; then echo "Automatic updates are off."; return; fi
+    have="$(version)"
+    want="$(newest)" || stop "GitHub did not answer, or there is no stable release"
+    if [ "$have" = "$want" ] || [ "$(printf '%s\n%s\n' "$have" "$want" | sort -V | tail -1)" = "$have" ]; then echo "Version $have is the newest."; return; fi
+    echo "Version $want is available, this server has $have."
+    [ "${1:-}" != --check ] || return 0
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' EXIT
+    file="$NAME-$want.tar.gz"
+    curl -fsSL -m 120 -o "$work/$file" "https://github.com/$REPO/releases/download/v$want/$file" || stop "the download failed"
+    curl -fsSL -m 60 -o "$work/$file.sha256" "https://github.com/$REPO/releases/download/v$want/$file.sha256" || stop "the download failed"
+    (cd "$work" && sha256sum --status -c "$file.sha256") || stop "the download is damaged, nothing was changed"
+    tar -xzf "$work/$file" -C "$work" --no-same-owner
+    [ "$(head -1 "$work/$NAME/VERSION")" = "$want" ] || stop "the package holds another version, nothing was changed"
+    if ! bash "$work/$NAME/install.sh" --update; then
+        echo "The update failed. Version $have is put back."
+        bash "$HOME_DIR/install.sh" --update
+        exit 1
+    fi
+}
+status() {
+    echo "Version       $(version)"
+    if [ "$(get mode)" = pro ]; then
+        local key; key="$(get api_key)"
+        echo "Mode          Pro (key ending in ${key: -4})"
+        echo "Domain        $(d="$(get preview_domain)"; echo "${d:-shared}")"
+    else echo "Mode          Free"; fi
+    echo "Auto-update   $([ "$(get auto_update)" = off ] && echo off || echo "on, once a day")"
+}
+
+[ "$(id -u)" = 0 ] || stop "run this as root"
+case "${1:-help}" in
+    status) status ;;
+    mode) shift; mode "$@" ;;
+    domain)
+        [ "$(get mode)" = pro ] || stop "your own domain needs the Pro mode"
+        if [ "${2:-}" = default ]; then put preview_domain ''; echo "Previews use the shared domain."
+        else
+            [[ "${2:-}" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$ ]] || stop "give a domain that is verified in your seakses account"
+            put preview_domain "$2"; echo "Previews use $2."
+        fi ;;
+    update) update "${2:-}" ;;
+    auto-update)
+        case "${2:-}" in on|off) put auto_update "$2"; echo "Automatic updates are $2." ;; *) stop "say on or off" ;; esac ;;
+    uninstall) exec bash "$HOME_DIR/install.sh" --uninstall ;;
+    help|-h|--help) help ;;
+    *) help; exit 1 ;;
+esac
