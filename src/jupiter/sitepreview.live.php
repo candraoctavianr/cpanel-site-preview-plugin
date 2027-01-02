@@ -33,16 +33,19 @@ ksort($domains);
 $home = $main['homedir'] ?? '';
 $files = preg_replace('#/sitepreview/[^/]*$#', '/filemanager/index.html?dir=', strtok($_SERVER['REQUEST_URI'], '?'));
 $e = fn(string $s): string => htmlspecialchars($s, ENT_QUOTES);
-echo $cpanel->header('Site Preview');
+echo $cpanel->header('Site Preview', 'sitepreview');
 ?>
 <style>
 @font-face { font-family: 'Instrument Sans'; font-weight: 400 700; font-display: swap; src: url(instrument-sans.woff2) format('woff2'); }
-.sp, .sp-box { --ink: #17171a; --soft: #53535c; --line: #dadadf; --strong: #8a8a94; --hover: #efeff1; --brand: #ffc21a; --cat: #0e7c74; --tint: #e8f3f2; --spring: linear(0, .18 6%, .62 16%, .95 25%, 1.09 33%, 1.1 38%, 1.04 50%, .99 62%, .995 75%, 1); --glide: linear(0, .15 7%, .62 22%, .9 35%, 1.01 48%, 1.02 60%, 1.005 80%, 1); color: var(--ink); font-family: 'Instrument Sans', 'Open Sans', sans-serif; font-size: 15px; line-height: 1.5; }
+.sp, .sp-box { --ink: #17171a; --soft: #53535c; --line: #dadadf; --strong: #8a8a94; --hover: #efeff1; --card: #fff; --brand: #ffc21a; --brand-press: #f2b200; --on-brand: #17171a; --mark: var(--brand); --cat: #0e7c74; --cat-soft: #cfe7e4; --tint: #e8f3f2; --good: #1a7a49; --bad: #b54708; --dim: rgb(23 23 26 / .45); --spring: linear(0, .18 6%, .62 16%, .95 25%, 1.09 33%, 1.1 38%, 1.04 50%, .99 62%, .995 75%, 1); --glide: linear(0, .15 7%, .62 22%, .9 35%, 1.01 48%, 1.02 60%, 1.005 80%, 1); color: var(--ink); font-family: 'Instrument Sans', 'Open Sans', sans-serif; font-size: 15px; line-height: 1.5; }
+/* Jupiter itself is light. A panel theme that sets data-theme="dark" on the page gets dark colours here as well. */
+[data-theme=dark] :is(.sp, .sp-box) { --ink: #e8eaed; --soft: #aeb3ba; --line: #33333a; --strong: #5c5c66; --hover: #26262a; --card: #1a1a1d; --cat: #6fc3b9; --cat-soft: #1f3f3c; --tint: #182423; --good: #2c8a58; --bad: #c2662a; --dim: rgb(0 0 0 / .6); color-scheme: dark; }
+[data-theme=dark] body h1.page-header { color: #e8eaed; }
 h1.page-header { font: 600 30px/1.2 'Instrument Sans', 'Open Sans', sans-serif; letter-spacing: -.02em; color: #17171a; border: 0; }
 .sp *, .sp-box * { box-sizing: border-box; }
 .sp [hidden], .sp-box [hidden] { display: none !important; }
 .sp :is(h2, p), .sp-box :is(h2, p) { margin: 0; font-family: inherit; }
-.sp a:not(.sp-btn) { color: inherit; text-decoration: underline; text-decoration-color: var(--brand); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.sp a:not(.sp-btn) { color: inherit; text-decoration: underline; text-decoration-color: var(--mark); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 
 .sp-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: 24px 56px; align-items: center; padding: 28px 36px; border-radius: 20px; background: var(--tint); }
 .sp-hero h2 { max-width: 30ch; font-size: 26px; font-weight: 600; line-height: 1.25; letter-spacing: -.02em; text-wrap: balance; }
@@ -50,45 +53,45 @@ h1.page-header { font: 600 30px/1.2 'Instrument Sans', 'Open Sans', sans-serif; 
 .sp-find { position: relative; display: block; margin: 20px 0 0; font-weight: 400; }
 .sp-find svg { position: absolute; left: 16px; top: 50%; width: 18px; height: 18px; margin-top: -9px; color: var(--soft); pointer-events: none; transition: scale .4s var(--spring), color .2s; }
 .sp-find:focus-within svg { scale: 1.18; color: var(--cat); }
-.sp-find input { width: 100%; height: 50px; padding: 0 16px 0 46px; border: 1px solid var(--strong); border-radius: 12px; background: #fff; color: var(--ink); font: inherit; font-size: 16px; }
+.sp-find input { width: 100%; height: 50px; padding: 0 16px 0 46px; border: 1px solid var(--strong); border-radius: 12px; background: var(--card); color: var(--ink); font: inherit; font-size: 16px; }
 .sp :is(input, button, a):focus-visible, .sp-box :is(input, select, button, a):focus-visible { outline: 2px solid var(--cat); outline-offset: 2px; box-shadow: none; }
 
 .sp-art { display: block; width: 100%; height: auto; font-family: inherit; }
-.sp-art .k { fill: #fff; stroke: var(--strong); stroke-width: 1.25; }
+.sp-art .k { fill: var(--card); stroke: var(--strong); stroke-width: 1.25; }
 .sp-art .l { fill: none; stroke: var(--line); stroke-width: 1.25; }
 .sp-art .w { fill: none; stroke: var(--strong); stroke-width: 1.25; stroke-dasharray: 3 4; }
 .sp-art .h { fill: none; stroke: var(--line); stroke-width: 3; stroke-linecap: round; }
 .sp-art .m { fill: var(--line); }
 .sp-art .c { fill: var(--cat); }
 .sp-art .cl { fill: none; stroke: var(--cat); stroke-width: 2.5; stroke-linecap: round; }
-.sp-art .on .k { fill: #cfe7e4; stroke: var(--cat); }
+.sp-art .on .k { fill: var(--cat-soft); stroke: var(--cat); }
 .sp-art .on .m { fill: var(--cat); }
-.sp-art .on .h { stroke: #fff; }
+.sp-art .on .h { stroke: var(--card); }
 .sp-art text { fill: var(--ink); font-size: 12px; }
 .sp-art .s { fill: var(--soft); font-size: 11.5px; }
 .sp-art .ct { fill: var(--cat); font-weight: 600; }
 
 .sp-count { margin: 32px 0 14px !important; font-size: 21px; font-weight: 600; letter-spacing: -.015em; }
-.sp-list { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 20px; background: #fff; overflow: hidden; }
+.sp-list { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 20px; background: var(--card); overflow: hidden; }
 .sp-list li { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; margin: 0 -1px -1px 0; padding: 14px 20px 14px 22px; border: solid var(--line); border-width: 0 1px 1px 0; }
 .sp-list li > div { min-width: 0; }
 .sp-list .sp-mark { position: absolute; display: block; margin: 0; padding: 0; border: 0; z-index: 0; left: 0; top: 0; border-radius: 14px; background: var(--hover); opacity: 0; pointer-events: none; }
 .sp-name { display: block; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
 .sp-under { display: block; font-size: 14px; color: var(--soft); overflow-wrap: anywhere; }
 .sp .sp-under a { text-decoration-color: transparent; transition: text-decoration-color .2s; }
-.sp .sp-under a:hover { text-decoration-color: var(--brand); }
+.sp .sp-under a:hover { text-decoration-color: var(--mark); }
 .sp-live { color: var(--cat); font-weight: 550; }
 .sp-list .sp-none { grid-column: 1 / -1; justify-content: center; padding: 32px 20px; color: var(--soft); }
-.sp-btn { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 0 15px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: 500 15px/1.2 'Instrument Sans', 'Open Sans', sans-serif; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color .2s, border-color .2s, color .2s, scale .4s var(--spring); }
+.sp-btn { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 0 15px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); font: 500 15px/1.2 'Instrument Sans', 'Open Sans', sans-serif; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color .2s, border-color .2s, color .2s, scale .4s var(--spring); }
 .sp-btn:hover, .sp-btn:focus { border-color: var(--strong); color: var(--ink); text-decoration: none; }
 .sp-btn:active { scale: .95; }
-.sp-btn.sp-main { border-color: var(--brand); background: var(--brand); }
-.sp-btn.sp-main:hover { border-color: #f2b200; background: #f2b200; }
+.sp-btn.sp-main { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+.sp-btn.sp-main:hover { border-color: var(--brand-press); background: var(--brand-press); color: var(--on-brand); }
 .sp-more { display: flex; margin: 16px auto 0; }
 
-.sp-box { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: 20px; background: #fff; box-shadow: 0 1px 2px rgb(23 23 26 / .08), 0 12px 32px rgb(23 23 26 / .16); }
+.sp-box { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: 20px; background: var(--card); box-shadow: 0 1px 2px rgb(23 23 26 / .08), 0 12px 32px rgb(23 23 26 / .16); }
 .sp-box:focus { outline: 0; }
-.sp-box::backdrop { background: rgb(23 23 26 / .45); }
+.sp-box::backdrop { background: var(--dim); }
 .sp-stage { position: relative; background: var(--tint); }
 .sp-stage .sp-art { height: 128px; }
 @media (max-width: 480px) { .sp-stage .sp-art { width: calc(100% - 40px); } }
@@ -96,14 +99,14 @@ h1.page-header { font: 600 30px/1.2 'Instrument Sans', 'Open Sans', sans-serif; 
 .sp-box[data-state=done] :is(.good, .site), .sp-box[data-state=fail] .bad { opacity: 1; }
 .sp-x { position: absolute; right: 12px; top: 12px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--soft); cursor: pointer; transition: background-color .2s, color .2s; }
 .sp-x svg { transition: rotate .5s var(--spring); }
-.sp-x:hover { background: #fff; color: var(--ink); }
+.sp-x:hover { background: var(--card); color: var(--ink); }
 .sp-x:hover svg { rotate: 90deg; }
 .sp-body { padding: 20px 24px 24px; }
 .sp-body h2 { font-size: 21px; font-weight: 600; line-height: 1.3; letter-spacing: -.015em; overflow-wrap: anywhere; }
 .sp-swap { overflow: clip; overflow-clip-margin: 6px; }
 .sp-body p { margin-top: 6px; color: var(--soft); }
 .sp-body label { display: block; margin: 16px 0 6px; font-size: 15px; font-weight: 550; }
-.sp-body :is(input, select) { display: block; width: 100%; height: 44px; padding: 0 14px; border: 1px solid var(--strong); border-radius: 12px; background: #fff; color: var(--ink); font: inherit; }
+.sp-body :is(input, select) { display: block; width: 100%; height: 44px; padding: 0 14px; border: 1px solid var(--strong); border-radius: 12px; background: var(--card); color: var(--ink); font: inherit; }
 .sp-link { display: flex; gap: 8px; margin-top: 14px; }
 .sp-link input { flex: 1; min-width: 0; }
 .sp-link .sp-btn { min-width: 92px; }
@@ -144,7 +147,7 @@ h1.page-header { font: 600 30px/1.2 'Instrument Sans', 'Open Sans', sans-serif; 
 @keyframes sp-close { 40% { opacity: 1; } to { translate: var(--ox, 0) var(--oy, 60px); scale: .35; opacity: 0; } }
 @keyframes sp-fade { from { opacity: 0; } }
 @media (max-width: 900px) { .sp-hero { grid-template-columns: minmax(0, 1fr); padding: 22px 20px; } .sp-hero .sp-art { max-width: 340px; margin: 0 auto; } .sp-hero h2 { font-size: 22px; } .sp-list li { padding: 12px 14px 12px 16px; } }
-.sp-box .sp-body select { appearance: none; padding-right: 44px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2353535c' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 6 4.5 4.5L12.5 6'/%3E%3C/svg%3E") right 16px center / 16px no-repeat; cursor: pointer; text-overflow: ellipsis; }
+.sp-box .sp-body select { appearance: none; padding-right: 44px; background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23858590' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 6 4.5 4.5L12.5 6'/%3E%3C/svg%3E") right 16px center / 16px no-repeat; cursor: pointer; text-overflow: ellipsis; }
 </style>
 
 <div class="sp">
@@ -187,9 +190,9 @@ h1.page-header { font: 600 30px/1.2 'Instrument Sans', 'Open Sans', sans-serif; 
             <path class="w" d="M120 64h118"/><circle class="c run" cx="120" cy="64" r="4"/>
             <g class="on"><rect class="k" x="50" y="45" width="62" height="17" rx="4"/><rect class="k" x="50" y="65" width="62" height="17" rx="4"/><circle class="m" cx="60" cy="53.5" r="2.5"/><circle class="m" cx="60" cy="73.5" r="2.5"/><path class="h" d="M70 53.5h28M70 73.5h28"/></g>
             <rect class="k" x="238" y="27" width="96" height="74" rx="8"/><path class="l" d="M238 45h96"/><circle class="m" cx="248" cy="36" r="2.5"/><circle class="m" cx="257" cy="36" r="2.5"/>
-            <g class="site"><rect x="248" y="54" width="32" height="37" rx="4" fill="#cfe7e4"/><path class="h" d="M290 58h34M290 69h34M290 80h20" style="stroke-width: 4"/></g>
-            <g class="good"><circle cx="334" cy="99" r="12" fill="#1a7a49"/><path d="m329 99 3.5 3.5 6.5-7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
-            <g class="bad"><circle cx="179" cy="64" r="13" fill="#b54708"/><path d="M179 57.5v7.5m0 4.5v.1" fill="none" stroke="#fff" stroke-width="2.25" stroke-linecap="round"/></g>
+            <g class="site"><rect x="248" y="54" width="32" height="37" rx="4" style="fill: var(--cat-soft)"/><path class="h" d="M290 58h34M290 69h34M290 80h20" style="stroke-width: 4"/></g>
+            <g class="good"><circle cx="334" cy="99" r="12" style="fill: var(--good)"/><path d="m329 99 3.5 3.5 6.5-7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+            <g class="bad"><circle cx="179" cy="64" r="13" style="fill: var(--bad)"/><path d="M179 57.5v7.5m0 4.5v.1" fill="none" stroke="#fff" stroke-width="2.25" stroke-linecap="round"/></g>
         </svg>
         <button type="button" class="sp-x" id="spClose" aria-label="Close"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13"/></svg></button>
     </div>
@@ -337,7 +340,7 @@ h1.page-header { font: 600 30px/1.2 'Instrument Sans', 'Open Sans', sans-serif; 
     $('spCopy').addEventListener('click', async () => {
         $('spLink').select();
         try { await navigator.clipboard.writeText($('spLink').value); } catch { document.execCommand('copy'); }
-        $('spCopy').innerHTML = '<svg class="sp-tick" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="#1a7a49" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path pathLength="1" d="m3 8.5 3.5 3.5L13 4.5"/></svg>Copied';
+        $('spCopy').innerHTML = '<svg class="sp-tick" width="15" height="15" viewBox="0 0 16 16" fill="none" style="stroke: var(--good)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path pathLength="1" d="m3 8.5 3.5 3.5L13 4.5"/></svg>Copied';
     });
 })();
 </script>

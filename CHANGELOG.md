@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.0 (2 January 2027)
+
+- Dark colours, for a cPanel theme that sets `data-theme="dark"` on the page.
+- New icon, in the list of tools and next to the title.
+- A theme can set the colours of the page with a few CSS variables.
+
 ## 2.1.0 (26 December 2026)
 
 - Improve the page layout
